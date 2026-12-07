@@ -18,4 +18,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> findByIdForUpdate(Long id);
+
+    Optional<Order> findByPaypalOrderId(String paypalOrderId);
+
+    Optional<Order> findByPaymentId(String paymentId);
+
+    @Query("SELECT o.id FROM Order o WHERE o.status = :status AND o.stockReserved = true ORDER BY o.updatedAt")
+    java.util.List<Long> findReservedOrderIds(Order.OrderStatus status, org.springframework.data.domain.Pageable pageable);
 }

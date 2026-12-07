@@ -94,6 +94,8 @@ export const orderApi = {
       api.put(`/api/orders/${id}/status`, null, { params: { status } }),
   processPayment: (id: number, method: string) =>
       api.post(`/api/orders/${id}/pay`, null, { params: { method } }),
+  capturePayPal: (id: number) => api.post(`/api/orders/${id}/paypal/capture`),
+  cancelPayPal: (id: number) => api.post(`/api/orders/${id}/paypal/cancel`),
 };
 
 export const userApi = {

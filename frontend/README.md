@@ -1,6 +1,6 @@
 # XOANA 前端
 
-Next.js 16 App Router、React 19、TypeScript、Tailwind CSS v4。包含商品展示、购物车、模拟支付和后台管理，支持中文与英文。
+Next.js 16 App Router、React 19、TypeScript、Tailwind CSS v4。包含商品展示、购物车、PayPal 港币支付和后台管理，支持中文与英文。
 
 ## 开发
 

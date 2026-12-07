@@ -5,15 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// Prices are stored in CNY; only the formatting locale changes with the language.
+// Catalog prices and all new orders use HKD without exchange-rate conversion.
 function formatLocale(locale: string | undefined): string {
   return locale === 'en' ? 'en-US' : 'zh-CN';
 }
 
-export function formatPrice(price: number, locale?: string): string {
+export function formatPrice(price: number, locale?: string, currency = 'HKD'): string {
   return new Intl.NumberFormat(formatLocale(locale), {
     style: 'currency',
-    currency: 'CNY',
+    currency,
   }).format(price);
 }
 

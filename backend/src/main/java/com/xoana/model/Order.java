@@ -57,6 +57,25 @@ public class Order {
     @Column(name = "payment_id", length = 200)
     private String paymentId;
 
+    // Null on historical orders: never silently charge them in a different currency.
+    @Column(length = 3)
+    private String currency;
+
+    @Column(name = "paypal_order_id", unique = true, length = 100)
+    private String paypalOrderId;
+
+    @Column(name = "paypal_refund_id", length = 100)
+    private String paypalRefundId;
+
+    @Builder.Default
+    private Boolean stockReserved = false;
+
+    private LocalDateTime paymentExpiresAt;
+
+    // Persisted when a capture may have reached PayPal: never release ambiguous stock.
+    @Builder.Default
+    private Boolean captureAttempted = false;
+
     @Column(name = "created_at")
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

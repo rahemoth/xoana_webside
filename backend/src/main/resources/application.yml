@@ -35,6 +35,13 @@ logging:
     org.hibernate.type: INFO
 
 app:
+  payment-mode: ${PAYMENT_MODE:paypal}
+  paypal:
+    mode: ${PAYPAL_MODE:sandbox}
+    client-id: ${PAYPAL_CLIENT_ID:}
+    secret: ${PAYPAL_CLIENT_SECRET:}
+    webhook-id: ${PAYPAL_WEBHOOK_ID:}
+    frontend-url: ${PAYPAL_FRONTEND_URL:http://localhost:3000}
   jwt:
     secret: ${APP_JWT_SECRET:}
     expiration: 86400000  # 24 hours in ms
@@ -93,4 +100,7 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+
+app:
+  payment-mode: mock
 

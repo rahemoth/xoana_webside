@@ -11,6 +11,7 @@ import { useHydrated } from '@/store/useHydrated';
 import { orderApi, settingsApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { formatPrice } from '@/lib/utils';
+import { consumePaidOrder, startPayPalPayment } from '@/lib/paypal';
 import { CheckCircle, CreditCard, Lock, Wallet } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -133,10 +134,7 @@ export default function CheckoutPage() {
       }
       if (useStore.getState().token !== token) throw new Error(t('sessionChanged'));
       // Payment retries reuse the created order instead of creating duplicates.
-      const payment = await orderApi.processPayment(oid, paymentMethod);
-      if (payment.data?.success !== true || payment.data?.data?.status !== 'PAID') {
-        throw new Error(t('paymentIncomplete'));
-      }
+      if (!await startPayPalPayment(oid)) return;
       const store = useStore.getState();
       if (store.token !== token) throw new Error(t('sessionChanged'));
       // Keep items added from another tab or after a failed payment.
@@ -148,6 +146,32 @@ export default function CheckoutPage() {
     } catch (err) {
       const message = isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : undefined;
       setError(message || (err instanceof Error && !isAxiosError(err) ? err.message : t('orderFailed')));
+    } finally {
+      submitting.current = false;
+      setLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!orderId || !user || !token || submitting.current) return;
+    submitting.current = true;
+    setLoading(true);
+    setError('');
+    try {
+      const response = await orderApi.cancelPayPal(orderId);
+      if (useStore.getState().token !== token) throw new Error(t('sessionChanged'));
+      if (response.data?.success && response.data.data?.status === 'CANCELLED') {
+        useStore.getState().clearPendingOrder();
+        setPriceChanged(false);
+        setPriceNotice('');
+      } else if (response.data?.success && ['PAID', 'SHIPPED', 'DELIVERED'].includes(response.data.data?.status)) {
+        consumePaidOrder(orderId, user.id);
+        setSuccess(true);
+      } else throw new Error(t('paymentIncomplete'));
+      void queryClient.invalidateQueries({ queryKey: ['my-orders'] });
+    } catch (err) {
+      const message = isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : undefined;
+      setError(message || (err instanceof Error ? err.message : t('orderFailed')));
     } finally {
       submitting.current = false;
       setLoading(false);
@@ -259,7 +283,7 @@ export default function CheckoutPage() {
                                 />
                                 <method.Icon className="h-6 w-6 text-zinc-700 dark:text-zinc-200" />
                                 <span className="font-medium text-zinc-900 dark:text-white">{method.label}</span>
-                                <span className="ml-auto text-xs text-zinc-400">{t('testMode')}</span>
+                                <span className="ml-auto text-xs text-zinc-400">HKD</span>
                               </label>
                           ))}
                         </div>
@@ -310,6 +334,7 @@ export default function CheckoutPage() {
                   <CreditCard className="h-5 w-5" />
                   {loading || loadingSettings ? t('processing') : priceChanged ? t('confirmPayment') : orderId ? t('retryPayment') : checkoutEnabled ? t('placeOrder') : t('contactForPurchase')}
                 </button>
+                {orderId && <button type="button" disabled={loading} onClick={() => { void handleCancel(); }} className="mt-3 w-full text-sm text-zinc-500 underline disabled:opacity-50">{t('cancelOrder')}</button>}
                 {!checkoutEnabled && (
                     <p className="mt-2 text-center text-xs text-zinc-400 dark:text-zinc-500">
                       {t('checkoutClosed')}

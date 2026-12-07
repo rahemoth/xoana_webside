@@ -60,7 +60,7 @@ public class SecurityConfig {
                                 "/api/users/admin/**", "/api/orders/admin/**", "/api/orders/*/status",
                                 "/api/traffic/stats").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
-                                "/api/traffic/track").permitAll()
+                                "/api/traffic/track", "/api/paypal/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/featured",
                                 "/api/products/{id}", "/api/articles", "/api/articles/recent",
                                 "/api/articles/{id}", "/api/settings", "/uploads/**").permitAll()
@@ -72,7 +72,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/users/me", "/api/orders/my")
                                 .hasAnyRole("ADMIN", "USER")
                         .requestMatchers(HttpMethod.PUT, "/api/users/me").hasAnyRole("ADMIN", "USER")
-                        .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/pay", "/api/contact")
+                        .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/pay",
+                                "/api/orders/*/paypal/capture", "/api/orders/*/paypal/cancel", "/api/contact")
                                 .hasAnyRole("ADMIN", "USER")
                         .requestMatchers("/api/contact/**").hasRole("ADMIN")
                         .anyRequest().denyAll()

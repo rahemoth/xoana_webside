@@ -60,12 +60,16 @@ export default function AdminOrdersPage() {
               <tr key={o.id} className="border-b border-zinc-50 dark:border-zinc-800/50">
                 <td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300">{o.orderNo}</td>
                 <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300">{o.user?.nickname || o.user?.username || '-'}</td>
-                <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-white">{formatPrice(o.totalAmount)}</td>
+                <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-white">{formatPrice(o.totalAmount, undefined, o.currency || 'CNY')}</td>
                 <td className="px-4 py-3 text-zinc-500">{o.paymentMethod || '-'}</td>
                 <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[o.status] || ''}`}>{STATUS_LABELS[o.status] || o.status}</span></td>
                 <td className="px-4 py-3 text-zinc-500">{formatDate(o.createdAt)}</td>
                 <td className="px-4 py-3">
-                  <select value={o.status} disabled={updateMutation.isPending || !STATUS_TRANSITIONS[o.status]?.length} onChange={e => updateMutation.mutate({ id: o.id, status: e.target.value })}
+                  <select value={o.status} disabled={updateMutation.isPending || !STATUS_TRANSITIONS[o.status]?.length} onChange={e => {
+                    const status = e.target.value;
+                    if (status === 'REFUNDED' && o.paypalOrderId && !window.confirm(`确认通过 PayPal 全额退款 ${formatPrice(o.totalAmount, undefined, o.currency || 'HKD')}？`)) return;
+                    updateMutation.mutate({ id: o.id, status });
+                  }}
                     className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                     {[o.status, ...(STATUS_TRANSITIONS[o.status] || [])].map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                   </select>

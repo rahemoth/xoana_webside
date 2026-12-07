@@ -11,6 +11,7 @@ import { orderApi, userApi, getApiErrorMessage } from '@/lib/api';
 import { motion } from 'framer-motion';
 import { Package, Settings, LogOut } from 'lucide-react';
 import { formatPrice, formatDate } from '@/lib/utils';
+import { startPayPalPayment } from '@/lib/paypal';
 import type { Order } from '@/types/models';
 import { Pagination } from '@/components/ui/pagination';
 
@@ -42,13 +43,12 @@ export default function ProfilePage() {
   const paymentMutation = useMutation({
     mutationFn: async (order: Order) => {
       const sessionToken = useStore.getState().token;
-      // Historical orders may still carry a retired method; new orders use PayPal.
-      const method = ['WECHAT_PAY', 'ALIPAY', 'PAYPAL'].includes(order.paymentMethod || '') ? order.paymentMethod! : 'PAYPAL';
-      const result = await orderApi.processPayment(order.id, method);
+      const paid = await startPayPalPayment(order.id);
       if (useStore.getState().token !== sessionToken) throw new Error(t('sessionChanged'));
-      if (result.data?.success !== true || result.data?.data?.status !== 'PAID') throw new Error(t('paymentFailed'));
+      return paid;
     },
-    onSuccess: (_, order) => {
+    onSuccess: (paid, order) => {
+      if (!paid) return;
       // Paying here the order that a checkout attempt created removes its items from the
       // cart, so the same goods cannot be checked out and paid for a second time.
       const store = useStore.getState();
@@ -250,7 +250,7 @@ export default function ProfilePage() {
                         {t(`orderStatus.${order.status}`)}
                       </span>
                               <p className="font-bold text-zinc-900 dark:text-white">
-                                {formatPrice(order.totalAmount, locale)}
+                                {formatPrice(order.totalAmount, locale, order.currency || 'CNY')}
                               </p>
                             </div>
                           </div>
@@ -265,14 +265,14 @@ export default function ProfilePage() {
                           <span>
                             {item.productName} × {item.quantity}
                           </span>
-                                      <span>{formatPrice(item.totalPrice, locale)}</span>
+                                      <span>{formatPrice(item.totalPrice, locale, order.currency || 'CNY')}</span>
                                     </div>
                                 ))}
                               </div>
                           )}
                           {order.status === 'PENDING' && (
                             <button type="button" disabled={paymentMutation.isPending} onClick={() => handlePayment(order)} className="mt-4 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
-                              {paymentMutation.isPending && paymentMutation.variables?.id === order.id ? t('paying') : t('continuePayment')} · {t('testPayment')}
+                              {paymentMutation.isPending && paymentMutation.variables?.id === order.id ? t('paying') : t('continuePayment')} · PayPal
                             </button>
                           )}
                           {paymentMessage?.orderId === order.id && paymentMessage.userId === user.id && <p role={paymentMessage.error ? 'alert' : 'status'} className={`mt-3 text-sm ${paymentMessage.error ? 'text-red-600' : 'text-zinc-500'}`}>{paymentMessage.message}</p>}

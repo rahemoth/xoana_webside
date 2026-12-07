@@ -119,7 +119,7 @@
     "shippingAddress": "收货地址",
     "paymentMethod": "支付方式",
     "orderSummary": "订单摘要",
-    "placeOrder": "提交订单",
+    "placeOrder": "创建订单并前往 PayPal",
     "name": "姓名",
     "phone": "手机号",
     "address": "详细地址",
@@ -134,7 +134,7 @@
     "retryPayment": "重试支付",
     "confirmPayment": "确认支付",
     "orderSuccess": "订单成功！",
-    "paidWith": "支付方式：{method} · 测试模式",
+    "paidWith": "支付方式：{method} · HKD",
     "backHome": "返回首页",
     "viewOrders": "查看订单",
     "orderCreated": "订单 {id} 已创建，以下为该订单商品。可继续支付，或在个人中心查看；之后新加的商品会保留在购物车。",
@@ -145,7 +145,8 @@
     "paymentIncomplete": "支付未完成，请重试支付。",
     "sessionChanged": "登录状态已改变，请重新登录后在个人中心查看此订单。",
     "orderFailed": "订单或支付失败，请检查网络后重试。购物车已保留。",
-    "priceUpdated": "商品价格已更新，本单金额为 {amount}。请确认后点击“确认支付”。"
+    "priceUpdated": "商品价格已更新，本单金额为 {amount}。请确认后点击“确认支付”。",
+    "cancelOrder": "取消此订单，保留购物车"
   },
   "auth": {
     "login": "登录",
@@ -254,5 +255,22 @@
     "articles": "文章",
     "contactUs": "联系我们",
     "wechat": "微信公众号：xoana"
+  },
+  "paypalReturn": {
+    "title": "PayPal 付款结果",
+    "processing": "正在向 PayPal 确认付款，请稍候…",
+    "paid": "付款成功，可在个人中心查看订单。",
+    "cancelled": "订单已取消或付款超时，购物车已保留，可重新下单。",
+    "pending": "付款尚在处理中，请稍后查看订单或重试确认。",
+    "error": "暂时无法确认付款结果。请勿重复下单，可重试或查看原订单。",
+    "failed": "无法确认 PayPal 结果，请稍后重试。",
+    "loginRequired": "请登录付款时的账号，再回到本页确认结果，或到个人中心继续付款。",
+    "login": "登录",
+    "retry": "重新确认",
+    "orders": "查看订单",
+    "cart": "返回购物车",
+    "invalidOrder": "订单编号无效。",
+    "sessionChanged": "登录状态已改变，请重新登录后查看订单。",
+    "refunded": "此订单已全额退款，可在个人中心查看。"
   }
 }

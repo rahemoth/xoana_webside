@@ -45,6 +45,8 @@ export interface Order {
   user?: User;
   totalAmount: number;
   paymentMethod?: string;
+  currency?: string;
+  paypalOrderId?: string;
   status: OrderStatus;
   createdAt: string;
   items?: { id: number; productName: string; quantity: number; totalPrice: number }[];

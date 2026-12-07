@@ -174,60 +174,79 @@ mvn test
 
 ---
 
-## 支付功能（测试通道）
+## PayPal 支付（HKD）
 
-当前所有支付均为**测试模式**，不产生真实交易。
+默认接入 PayPal Orders v2 REST API。商品价格和新订单金额统一使用 **HKD 港币**，现有商品价格数值不变，不做汇率换算。历史订单的币种字段保留为空，页面按原 CNY 展示；这些待支付订单须取消并重新下单，不能直接改币种收款。
 
-### 测试流程
+### 配置
 
-1. 添加商品到购物车
-2. 进入结算页面
-3. 选择支付方式（微信支付 / 支付宝 / PayPal）
-4. 提交订单 → 后端模拟支付成功后标记为"已支付"；失败会显示错误并保留购物车。
+后端从进程环境变量读取配置；不要把 Secret 放入前端、Git 或 `NEXT_PUBLIC_*`。`backend/.env.example` 只是配置清单，Spring Boot **不会自动读取 .env 文件**，需要在运行后端的终端或部署平台设置环境变量。
 
-页面内置的展示样品用于查看外观，不能下单。可在后台创建正式商品后测试完整购买流程。
+| 环境变量 | 默认值 / 用途 |
+|---|---|
+| `PAYMENT_MODE` | `paypal`；`mock` 仅允许 dev/test profile，prod 启动时拒绝 mock |
+| `PAYPAL_MODE` | `sandbox`；正式收款设置为 `live` |
+| `PAYPAL_CLIENT_ID` | 对应环境的 PayPal REST App Client ID |
+| `PAYPAL_CLIENT_SECRET` | 对应环境的 Secret，仅后端使用 |
+| `PAYPAL_WEBHOOK_ID` | PayPal 后台登记 Webhook 后生成的 ID，不是 Client ID |
+| `PAYPAL_FRONTEND_URL` | `http://localhost:3000`；部署时改为用户实际访问的网站 HTTPS 地址 |
 
-付款失败或刷新结账页面后，可以在个人中心对待支付订单点击“继续付款 · 测试支付”，复用原订单。
+本地 Sandbox 启动示例（PowerShell，在 backend 目录执行）：
 
-后台订单状态按流程变更：待支付订单可取消；已支付订单可发货或退款；已发货订单可签收或退款；已签收订单可退款。支付成功后扣减库存，未发货退款会恢复库存，重复支付或退款不会重复变更库存。已发货或已签收订单的退款只更新状态，实物退货入库需由管理员确认后调整库存。
-
-### 测试支付 API
-
-```bash
-# 创建订单后，调用模拟支付接口
-POST http://localhost:8080/api/orders/{orderId}/pay?method=ALIPAY
-Authorization: Bearer {your_jwt_token}
+```powershell
+$env:PAYMENT_MODE = 'paypal'
+$env:PAYPAL_MODE = 'sandbox'
+$env:PAYPAL_CLIENT_ID = '<Sandbox Client ID>'
+$env:PAYPAL_CLIENT_SECRET = '<Sandbox Secret>'
+$env:PAYPAL_FRONTEND_URL = 'http://localhost:3000'
+mvn spring-boot:run '-Dspring-boot.run.profiles=dev'
 ```
 
-响应示例：
-```json
-{
-  "success": true,
-  "message": "支付成功（测试模式）",
-  "data": {
-    "orderId": 1,
-    "orderNo": "XO1234567890",
-    "paymentId": "MOCK_A1B2C3D4",
-    "status": "PAID",
-    "message": "测试支付成功，生产环境请接入真实支付网关"
-  }
-}
-```
+Sandbox 和 Live 凭据不能混用。本地 Sandbox 可验证浏览器返回流程；Webhook 联调还需要能转发至本机后端的公网 HTTPS 地址。所有自动化测试使用 H2 和模拟 PayPal HTTP 响应，不会连接生产 MySQL 或发起真实交易。
 
-### 接入真实支付（生产环境）
+### 付款、取消和库存
 
-在 `backend/src/main/java/com/xoana/controller/OrderController.java` 的 `processPayment` 方法中，将 Mock 逻辑替换为真实支付 SDK 调用：
+1. 创建本地订单，服务端确定单价、总额和 HKD 币种。
+2. `POST /api/orders/{id}/pay?method=PAYPAL` 校验订单归属及结账开关，预留库存并创建 PayPal 订单，返回 `approvalUrl`，此时仍是 `PENDING`。
+3. 浏览器跳转 PayPal，买家登录并确认；回到 `/payment-return?order={id}` 后调用 `POST /api/orders/{id}/paypal/capture`。
+4. 后端在收款前后核对订单编号、金额、币种和 Capture 状态，只有确认 `COMPLETED` 才标记 `PAID`；`paymentId` 保存真实 Capture ID。
+5. PayPal 取消返回、结算页取消按钮或管理员取消，通过服务端先核查 PayPal，再释放未收款订单的预留库存。购物车保留；已完成收款不会被取消或恢复库存。
 
-```java
-// 微信支付
-// https://pay.weixin.qq.com/doc/v3/merchant/4012791852
+结算页与个人中心“继续付款 · PayPal”均复用原订单。重复请求使用稳定的 `PayPal-Request-Id`；订单锁与商品锁防止重复收款、重复扣库存及并发超卖。页面返回、Webhook 和每分钟的后台补偿任务都会重新核实 PayPal 状态。用户离开网页后，已授权的付款仍可由 Webhook/补偿任务完成。
 
-// 支付宝
-// https://opendocs.alipay.com/open/270/105899
+未完成付款的库存预留三小时，到期后任务先查询 PayPal：已收款则完成订单，未收款则取消并恢复库存。PayPal 明确返回收款 `PENDING` 或网络结果不明时继续保留库存，直到确认结果，避免把已经可能收款的库存释放给其他订单。网络故障恢复后会重试；任务失败日志仅记录本地订单 ID，不记录密钥或 PayPal 响应。
 
-// PayPal
-// https://developer.paypal.com/docs/checkout/
-```
+收货地址沿用本站订单的联系人和地址字段；PayPal Checkout 不另行收集或覆盖地址。价格变动时仍需用户先确认新的服务端金额。
+
+### 上线与 Webhook
+
+域名确定后：
+
+1. 将 `PAYPAL_FRONTEND_URL` 设置为网站 HTTPS 地址，前端的 `NEXT_PUBLIC_API_URL` 设置为实际后端地址。
+2. 在同一环境、同一个 PayPal REST App 中登记 Webhook：`https://<后端域名>/api/paypal/webhook`。
+3. 订阅 `CHECKOUT.ORDER.APPROVED`、`PAYMENT.CAPTURE.COMPLETED`、`PAYMENT.CAPTURE.PENDING`、`PAYMENT.CAPTURE.DENIED`、`PAYMENT.CAPTURE.REFUNDED`。
+4. 将生成的 Webhook ID 写入 `PAYPAL_WEBHOOK_ID`，重启后端。正式收款 `live` 在缺少 Webhook ID 时拒绝创建支付。
+5. 先完成 Sandbox 买家授权、取消、退款和重发 Webhook 的端到端测试；切换 Live 后再由商家完成一笔小额收款及退款验收。
+
+Webhook 无需 JWT，但必须通过 PayPal 官方 `/v1/notifications/verify-webhook-signature` 验证。服务端不会根据浏览器传入的 `token`、`PayerID` 或未经验证的事件标记付款成功。重复通知不重复扣库存。
+
+### 退款
+
+后台将真实 PayPal 订单改为“已退款”时，会先请求 PayPal **全额退款**；只有网关确认 `COMPLETED` 才更新本地状态。退款处理中或请求超时不会假报退款成功，可稍后重试原订单；稳定的请求 ID 防止重复退款。
+
+未发货退款自动恢复库存一次；已发货/已签收退款不自动入库，实物退货由管理员确认后调整。PayPal 后台发起的全额退款通过已验签 Webhook 并再次查询 Capture 状态同步。部分退款和争议/拒付暂不映射为本地全额退款，需商家在 PayPal 后台处理。历史 `MOCK_` 订单保留原有本地状态管理，不会调用真实退款。
+
+API：
+
+| 方法 | 路径 | 权限 |
+|---|---|---|
+| POST | `/api/orders/{id}/pay?method=PAYPAL` | 订单所属用户；创建/继续支付 |
+| POST | `/api/orders/{id}/paypal/capture` | 订单所属用户；核实并收款 |
+| POST | `/api/orders/{id}/paypal/cancel` | 订单所属用户；核实并取消 |
+| POST | `/api/paypal/webhook` | PayPal 签名验证 |
+| PUT | `/api/orders/{id}/status?status=REFUNDED` | ADMIN；全额退款 |
+
+官方参考：[Orders v2](https://developer.paypal.com/api/orders/v2)、[Webhook 验证](https://developer.paypal.com/api/rest/webhooks/rest/)。
 
 ---
 
@@ -257,7 +276,7 @@ Authorization: Bearer {your_jwt_token}
 - ✅ 产品详情页：图片展示、规格信息、数量选择、加购/立即购买
 - ✅ 文章列表 & 详情
 - ✅ 购物车：增删改数量、价格汇总
-- ✅ 结算页：联系信息、收货地址、三种支付方式（微信/支付宝/PayPal）
+- ✅ 结算页：联系信息、收货地址、PayPal 港币支付
 - ✅ 登录 / 注册
 - ✅ 个人中心：订单历史、个人信息编辑
 
@@ -294,7 +313,7 @@ Authorization: Bearer {your_jwt_token}
 | DELETE | /api/articles/{id} | 删除文章 | 管理员 |
 | POST | /api/orders | 创建订单 | 登录用户 |
 | GET | /api/orders/my | 我的订单 | 登录用户 |
-| POST | /api/orders/{id}/pay | 支付（测试） | 登录用户 |
+| POST | /api/orders/{id}/pay | PayPal 创建/继续支付 | 登录用户 |
 | GET | /api/orders/admin/all | 所有订单 | 管理员 |
 | PUT | /api/orders/{id}/status | 更新订单状态 | 管理员 |
 | GET | /api/users/me | 获取个人信息 | 登录用户 |

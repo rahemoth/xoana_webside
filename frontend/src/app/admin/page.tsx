@@ -69,7 +69,7 @@ export default function AdminDashboard() {
                 {recentOrders.map((order) => (
                   <tr key={order.id} className="border-b border-zinc-50 dark:border-zinc-800/50">
                     <td className="py-3 font-medium text-zinc-900 dark:text-white">{order.orderNo}</td>
-                    <td className="py-3 text-zinc-700 dark:text-zinc-300">{formatPrice(order.totalAmount)}</td>
+                    <td className="py-3 text-zinc-700 dark:text-zinc-300">{formatPrice(order.totalAmount, undefined, order.currency || 'CNY')}</td>
                     <td className="py-3"><span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">{order.status}</span></td>
                     <td className="py-3 text-zinc-500">{formatDate(order.createdAt)}</td>
                   </tr>

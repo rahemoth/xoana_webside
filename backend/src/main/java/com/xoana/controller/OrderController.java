@@ -10,6 +10,8 @@ import com.xoana.repository.OrderRepository;
 import com.xoana.repository.ProductRepository;
 import com.xoana.repository.SiteSettingsRepository;
 import com.xoana.repository.UserRepository;
+import com.xoana.payment.PayPalPayments;
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.validation.Valid;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -40,16 +42,21 @@ public class OrderController {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final SiteSettingsRepository siteSettingsRepository;
+    private final PayPalPayments paypalPayments;
+    private final String paymentMode;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public OrderController(OrderRepository orderRepository, ProductRepository productRepository,
-                           UserRepository userRepository, SiteSettingsRepository siteSettingsRepository) {
+                           UserRepository userRepository, SiteSettingsRepository siteSettingsRepository,
+                           PayPalPayments paypalPayments, @Value("${app.payment-mode:paypal}") String paymentMode) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.siteSettingsRepository = siteSettingsRepository;
+        this.paypalPayments = paypalPayments;
+        this.paymentMode = paymentMode;
     }
 
     @PostMapping
@@ -80,6 +87,7 @@ public class OrderController {
                 .contactName(request.getContactName())
                 .contactPhone(request.getContactPhone())
                 .paymentMethod(request.getPaymentMethod())
+                .currency("HKD")
                 .remark(request.getRemark())
                 .clientToken(clientToken)
                 .status(Order.OrderStatus.PENDING)
@@ -166,6 +174,16 @@ public class OrderController {
                     if (!canTransition(order.getStatus(), status)) {
                         return ResponseEntity.status(409).body(ApiResponse.<Order>error("当前订单状态不能变更为该状态"));
                     }
+                    if (order.getPaypalOrderId() != null) {
+                        if (status == Order.OrderStatus.REFUNDED) {
+                            paypalPayments.refund(order);
+                            return ResponseEntity.ok(ApiResponse.success(orderRepository.save(order)));
+                        }
+                        if (status == Order.OrderStatus.CANCELLED) {
+                            paypalPayments.cancel(order);
+                            return ResponseEntity.ok(ApiResponse.success(orderRepository.save(order)));
+                        }
+                    }
                     if (order.getStatus() == Order.OrderStatus.PAID && status == Order.OrderStatus.REFUNDED) {
                         Map<Long, Long> quantities = new HashMap<>();
                         for (OrderItem item : order.getItems()) {
@@ -198,12 +216,19 @@ public class OrderController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // Mock payment endpoint for testing
+    // Real checkout by default. Mock is an explicit dev/test-only setting.
     @PostMapping("/{id}/pay")
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> processPayment(@PathVariable Long id,
                                                               @RequestParam Order.PaymentMethod method,
                                                               Authentication auth) {
+        if (!"mock".equals(paymentMode)) {
+            if (method != Order.PaymentMethod.PAYPAL) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("仅支持 PayPal / Only PayPal is supported"));
+            }
+            User owner = userRepository.findByUsername(auth.getName()).orElseThrow();
+            return ResponseEntity.ok(ApiResponse.success(paypalPayments.start(id, owner.getId())));
+        }
         if (!isCheckoutEnabled()) {
             return ResponseEntity.status(409).body(ApiResponse.error("在线结账暂未开放，请联系商家购买"));
         }

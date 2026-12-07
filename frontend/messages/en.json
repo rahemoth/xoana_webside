@@ -119,7 +119,7 @@
     "shippingAddress": "Shipping Address",
     "paymentMethod": "Payment Method",
     "orderSummary": "Order Summary",
-    "placeOrder": "Place Order",
+    "placeOrder": "Create order and continue to PayPal",
     "name": "Name",
     "phone": "Phone",
     "address": "Address",
@@ -134,7 +134,7 @@
     "retryPayment": "Retry Payment",
     "confirmPayment": "Confirm Payment",
     "orderSuccess": "Order placed!",
-    "paidWith": "Payment method: {method} · test mode",
+    "paidWith": "Payment method: {method} · HKD",
     "backHome": "Back to Home",
     "viewOrders": "View Orders",
     "orderCreated": "Order {id} was created. The items below belong to that order; you can pay it here or from your profile. Items added later stay in the cart.",
@@ -145,7 +145,8 @@
     "paymentIncomplete": "Payment was not completed. Please try again.",
     "sessionChanged": "Your session changed. Please log in again to view this order in your profile.",
     "orderFailed": "The order or payment failed. Please check your connection and try again. Your cart is unchanged.",
-    "priceUpdated": "The item prices changed; this order now totals {amount}. Please confirm to continue."
+    "priceUpdated": "The item prices changed; this order now totals {amount}. Please confirm to continue.",
+    "cancelOrder": "Cancel this order and keep cart"
   },
   "auth": {
     "login": "Login",
@@ -254,5 +255,22 @@
     "articles": "Articles",
     "contactUs": "Contact Us",
     "wechat": "WeChat: xoana"
+  },
+  "paypalReturn": {
+    "title": "PayPal payment result",
+    "processing": "Confirming your payment with PayPal…",
+    "paid": "Payment completed. Your order is available in your account.",
+    "cancelled": "Checkout was cancelled or expired. Your cart is unchanged; you can create a new order.",
+    "pending": "Payment is still processing. Check your orders shortly or retry confirmation.",
+    "error": "We could not confirm the result yet. Retry or check the existing order before placing another.",
+    "failed": "Unable to confirm PayPal payment. Please retry later.",
+    "loginRequired": "Sign in with the account used for payment, then return here or continue payment from your orders.",
+    "login": "Sign in",
+    "retry": "Retry confirmation",
+    "orders": "View orders",
+    "cart": "Back to cart",
+    "invalidOrder": "Invalid order ID.",
+    "sessionChanged": "Your session changed. Sign in again to check your order.",
+    "refunded": "This order has been fully refunded. See your account for details."
   }
 }

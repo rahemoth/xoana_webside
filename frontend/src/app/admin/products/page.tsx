@@ -333,7 +333,7 @@ export default function AdminProductsPage() {
                     {[
                       { key: 'name', label: '产品名（中文）', required: true },
                       { key: 'nameEn', label: '产品名（英文）' },
-                      { key: 'price', label: '价格（元）', type: 'number', required: true },
+                      { key: 'price', label: '价格（HKD 港币）', type: 'number', required: true },
                       { key: 'stock', label: '库存', type: 'number', required: true },
                       { key: 'material', label: '材质' },
                       { key: 'dimensions', label: '尺寸' },
