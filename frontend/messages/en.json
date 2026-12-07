@@ -88,7 +88,11 @@
     "pagination": {
       "prev": "Previous",
       "next": "Next"
-    }
+    },
+    "chooseOptions": "Choose options",
+    "completeOptions": "Select an option in every group to continue.",
+    "unavailableCombination": "This combination is unavailable. Change one of your selections.",
+    "showImage": "Show product image {number}"
   },
   "articles": {
     "title": "Articles",
@@ -111,7 +115,9 @@
     "total": "Total",
     "checkout": "Checkout",
     "itemCount": "items",
-    "stockLimit": "Only {count} in stock"
+    "stockLimit": "Only {count} in stock",
+    "decreaseQuantity": "Decrease quantity",
+    "increaseQuantity": "Increase quantity"
   },
   "checkout": {
     "title": "Checkout",
@@ -272,5 +278,40 @@
     "invalidOrder": "Invalid order ID.",
     "sessionChanged": "Your session changed. Sign in again to check your order.",
     "refunded": "This order has been fully refunded. See your account for details."
+  },
+  "productOptions": {
+    "title": "Product options",
+    "sharedStock": "All options use the product’s price and total stock.",
+    "newGroup": "New option group",
+    "groupName": "Group name (Chinese)",
+    "groupNameEn": "Group name (English, optional)",
+    "optionName": "Option name (Chinese)",
+    "optionNameEn": "Option name (English, optional)",
+    "showSwatch": "Show color swatch",
+    "swatchColor": "Swatch color",
+    "addGroup": "Add option group",
+    "removeGroup": "Remove group",
+    "addOption": "Add option",
+    "removeOption": "Remove option",
+    "rules": "Combination restrictions",
+    "rulesHelp": "A rule applies when all of its conditions match. Removing an option also removes rules that refer to it.",
+    "blockRule": "Block this combination",
+    "requireRule": "Require an option",
+    "condition": "When selected",
+    "addCondition": "Add condition",
+    "removeCondition": "Remove condition",
+    "requiredOption": "Also require",
+    "addBlockRule": "Add blocking rule",
+    "addRequireRule": "Add requirement",
+    "removeRule": "Remove rule",
+    "gallery": "Product gallery",
+    "image": "Product image {number}",
+    "removeImage": "Remove gallery image {number}",
+    "uploadImages": "Upload gallery images",
+    "uploadingImages": "Uploading images…",
+    "imageLimit": "You can add up to 50 gallery images.",
+    "uploadFailed": "An image failed to upload. Images already uploaded are still in the form.",
+    "saveFailed": "Could not save the product. Check the form and try again.",
+    "orderItems": "Items and options"
   }
 }

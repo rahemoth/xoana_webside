@@ -1,6 +1,7 @@
 package com.xoana.dto;
 
 import com.xoana.model.Order;
+import com.xoana.model.ProductOptions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotBlank;
@@ -9,10 +10,13 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.util.List;
+import java.util.Map;
+import jakarta.validation.constraints.Pattern;
 
 @Data
 public class CreateOrderRequest {
     @NotEmpty
+    @Size(max = 100)
     @Valid
     private List<@NotNull OrderItemRequest> items;
     @Size(max = 500)
@@ -40,5 +44,9 @@ public class CreateOrderRequest {
         @NotNull
         @Positive
         private Integer quantity;
+        @NotNull
+        @Size(max = ProductOptions.MAX_GROUPS)
+        private Map<@NotBlank @Pattern(regexp = ProductOptions.ID_PATTERN) String,
+                @NotBlank @Pattern(regexp = ProductOptions.ID_PATTERN) String> selectedOptions = Map.of();
     }
 }

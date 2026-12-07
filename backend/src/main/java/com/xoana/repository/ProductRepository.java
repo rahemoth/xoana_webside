@@ -1,6 +1,9 @@
 package com.xoana.repository;
 
 import com.xoana.model.Product;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id")
+    Optional<Product> findByIdForUpdate(@Param("id") Long id);
+
     Page<Product> findByDeletedAtIsNull(Pageable pageable);
     Page<Product> findByActiveTrueAndDeletedAtIsNull(Pageable pageable);
     List<Product> findByFeaturedTrueAndActiveTrueAndDeletedAtIsNull();

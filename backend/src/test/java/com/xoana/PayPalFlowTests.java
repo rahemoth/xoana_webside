@@ -95,6 +95,35 @@ class PayPalFlowTests {
     }
 
     @Test
+    void checkoutKeepsSeparateOptionsWhenPayPalReservesSharedStock() throws Exception {
+        orders.deleteById(order.getId());
+        order = null;
+        product.setProductOptions(json.readValue("""
+                {"groups":[{"id":"size","name":"尺寸","nameEn":"Size","options":[
+                    {"id":"32mm","name":"32mm"},{"id":"34mm","name":"34mm"}]}],"rules":[]}
+                """, com.xoana.model.ProductOptions.class));
+        products.saveAndFlush(product);
+
+        var created = mvc.perform(post("/api/orders").contentType("application/json").content("""
+                        {"contactName":"Test","contactPhone":"12345678","shippingAddress":"Fixture address",
+                         "paymentMethod":"PAYPAL","items":[
+                             {"productId":%d,"quantity":1,"selectedOptions":{"size":"32mm"}},
+                             {"productId":%d,"quantity":1,"selectedOptions":{"size":"34mm"}}]}
+                        """.formatted(product.getId(), product.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currency").value("HKD"))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andReturn();
+        order = orders.findById(json.readTree(created.getResponse().getContentAsString()).at("/data/id").asLong()).orElseThrow();
+        assertThat(stored().getItems()).extracting(item -> item.getSelectedOptions().get(0).optionId())
+                .containsExactlyInAnyOrder("32mm", "34mm");
+        assertThat(stock()).isEqualTo(10);
+        start();
+        assertThat(stored().getStockReserved()).isTrue();
+        assertThat(stock()).isEqualTo(8);
+    }
+
+    @Test
     void completedCaptureAndDuplicateRequestDeductStockOnlyOnce() throws Exception {
         start();
         capture().andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAID"));

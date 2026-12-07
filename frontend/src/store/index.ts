@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { cartLineKey, optionChoices, type SelectedOption } from '@/lib/product-options';
 
 export interface CartItem {
   id: number;
@@ -10,7 +11,14 @@ export interface CartItem {
   image?: string;
   // Stock known when the item was added; used to cap quantities in the cart.
   stock?: number;
+  selectedOptions?: SelectedOption[];
 }
+
+export function cartItemKey(item: Pick<CartItem, 'id' | 'selectedOptions'>): string {
+  return cartLineKey(item.id, optionChoices(item.selectedOptions));
+}
+
+
 
 export interface User {
   id: number;
@@ -42,9 +50,9 @@ interface AppState {
   // Cart
   cart: CartItem[];
   addToCart: (item: CartItem) => void;
-  removeFromCart: (id: number) => void;
-  updateQuantity: (id: number, quantity: number) => void;
-  consumeOrdered: (items: Array<Pick<CartItem, 'id' | 'quantity'>>) => void;
+  removeFromCart: (key: string) => void;
+  updateQuantity: (key: string, quantity: number) => void;
+  consumeOrdered: (items: Array<Pick<CartItem, 'id' | 'quantity' | 'selectedOptions'>>) => void;
   clearCart: () => void;
   cartTotal: () => number;
   cartCount: () => number;
@@ -57,8 +65,8 @@ interface AppState {
   setCheckoutToken: (token: string | null) => void;
 }
 
-function clampToStock(quantity: number, stock: number | undefined): number {
-  return stock === undefined ? quantity : Math.min(quantity, stock);
+export function productQuantityInCart(cart: CartItem[], productId: number): number {
+  return cart.reduce((quantity, item) => item.id === productId ? quantity + item.quantity : quantity, 0);
 }
 
 export const useStore = create<AppState>()(
@@ -86,41 +94,39 @@ export const useStore = create<AppState>()(
       cart: [],
       addToCart: (item) => {
         const cart = get().cart;
-        const existing = cart.find((i) => i.id === item.id);
-        if (existing) {
-          set({
-            cart: cart.map((i) =>
-              i.id === item.id
-                ? { ...i, ...item, quantity: clampToStock(i.quantity + item.quantity, item.stock ?? i.stock) }
-                : i
-            ),
-          });
-        } else {
-          set({ cart: [...cart, { ...item, quantity: clampToStock(item.quantity, item.stock) }] });
-        }
+        const key = cartItemKey(item);
+        const existing = cart.find(line => cartItemKey(line) === key);
+        const stock = item.stock ?? existing?.stock;
+        const quantity = stock === undefined ? item.quantity : Math.min(item.quantity, stock - productQuantityInCart(cart, item.id));
+        if (quantity <= 0) return;
+        const updated = { ...existing, ...item, stock, quantity: (existing?.quantity ?? 0) + quantity };
+        const lines = existing ? cart.map(line => cartItemKey(line) === key ? updated : line) : [...cart, updated];
+        set({ cart: lines.map(line => line.id === item.id ? { ...line, stock } : line) });
       },
-      removeFromCart: (id) => set({ cart: get().cart.filter((i) => i.id !== id) }),
-      updateQuantity: (id, quantity) => {
+      removeFromCart: (key) => set({ cart: get().cart.filter(line => cartItemKey(line) !== key) }),
+      updateQuantity: (key, quantity) => {
         if (quantity <= 0) {
-          get().removeFromCart(id);
+          get().removeFromCart(key);
           return;
         }
-        set({
-          cart: get().cart.map((i) =>
-            i.id === id ? { ...i, quantity: clampToStock(quantity, i.stock) } : i
-          ),
-        });
+        const cart = get().cart;
+        set({ cart: cart.map(line => {
+          if (cartItemKey(line) !== key) return line;
+          if (line.stock === undefined || quantity <= line.quantity) return { ...line, quantity };
+          const available = Math.max(0, line.stock - productQuantityInCart(cart, line.id));
+          return { ...line, quantity: Math.min(quantity, line.quantity + available) };
+        }) });
       },
-      // Paying an order subtracts what it contained; items added later stay in the cart.
       consumeOrdered: (items) => {
-        const ordered = new Map(items.map((item) => [item.id, item.quantity]));
-        set({
-          cart: get()
-            .cart.map((i) =>
-              ordered.has(i.id) ? { ...i, quantity: i.quantity - (ordered.get(i.id) as number) } : i
-            )
-            .filter((i) => i.quantity > 0),
-        });
+        const ordered = new Map<string, number>();
+        for (const item of items) {
+          const key = cartItemKey(item);
+          ordered.set(key, (ordered.get(key) ?? 0) + item.quantity);
+        }
+        set({ cart: get().cart.flatMap(line => {
+          const quantity = line.quantity - (ordered.get(cartItemKey(line)) ?? 0);
+          return quantity > 0 ? [{ ...line, quantity }] : [];
+        }) });
       },
       clearCart: () => set({ cart: [] }),
       cartTotal: () => get().cart.reduce((sum, i) => sum + i.price * i.quantity, 0),

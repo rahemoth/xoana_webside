@@ -1,3 +1,4 @@
+import type { ProductOptions, SelectedOption } from '@/lib/product-options';
 import type { User } from '@/store';
 
 export interface Product {
@@ -7,6 +8,7 @@ export interface Product {
   price: number;
   coverImage?: string;
   images?: string[];
+  productOptions?: ProductOptions;
   category?: string;
   stock: number;
   description?: string;
@@ -49,7 +51,18 @@ export interface Order {
   paypalOrderId?: string;
   status: OrderStatus;
   createdAt: string;
-  items?: { id: number; productName: string; quantity: number; totalPrice: number }[];
+  items?: OrderItem[];
+}
+
+export interface OrderItem {
+  id: number;
+  product?: { id: number };
+  productName: string;
+  productImage?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  selectedOptions?: SelectedOption[];
 }
 
 export interface ContactMessage {

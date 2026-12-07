@@ -3,12 +3,16 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { productApi, uploadApi } from '@/lib/api';
+import { getApiErrorMessage, productApi, uploadApi } from '@/lib/api';
+import { useTranslations } from 'next-intl';
+import { galleryImageUrl } from '@/lib/gallery';
 import { formatPrice } from '@/lib/utils';
 import { Plus, Edit, Trash2, X, Upload, Download, Upload as UploadIcon, ChevronDown, Loader2, Images } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ProductImagePreview } from '@/components/admin/ProductImagePreview';
 import { MediaPickerDialog } from '@/components/admin/MediaPickerDialog';
+import { EMPTY_PRODUCT_OPTIONS, ProductOptionsEditor } from '@/components/admin/ProductOptionsEditor';
+import type { ProductOptions } from '@/lib/product-options';
 import type { Product } from '@/types/models';
 import { Pagination } from '@/components/ui/pagination';
 import { QueryFeedback } from '@/components/ui/query-feedback';
@@ -24,13 +28,15 @@ interface ProductForm {
   material: string;
   dimensions: string;
   coverImage: string;
+  images: string[];
+  productOptions: ProductOptions;
   featured: boolean;
   active: boolean;
   // Row version the form was loaded with; the server rejects a save if it changed meanwhile.
   version: number | null;
 }
 
-const defaultForm: ProductForm = { name: '', nameEn: '', price: '', stock: '', category: '', description: '', descriptionEn: '', material: '', dimensions: '', coverImage: '', featured: false, active: true, version: null };
+const defaultForm: ProductForm = { name: '', nameEn: '', price: '', stock: '', category: '', description: '', descriptionEn: '', material: '', dimensions: '', coverImage: '', images: [], productOptions: EMPTY_PRODUCT_OPTIONS, featured: false, active: true, version: null };
 
 // 产品分类选项
 const CATEGORIES = [
@@ -41,12 +47,16 @@ const CATEGORIES = [
 ];
 
 export default function AdminProductsPage() {
+  const t = useTranslations('productOptions');
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState<ProductForm>(defaultForm);
   const [uploading, setUploading] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [galleryError, setGalleryError] = useState('');
+
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [deleteFeedback, setDeleteFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [page, setPage] = useState(0);
@@ -102,20 +112,26 @@ export default function AdminProductsPage() {
   };
 
   const handleEdit = (product: Product) => {
+    createMutation.reset();
+    setGalleryError('');
     setEditId(product.id);
-    setForm({ name: product.name, nameEn: product.nameEn || '', price: String(product.price), stock: String(product.stock), category: product.category || '', description: product.description || '', descriptionEn: product.descriptionEn || '', material: product.material || '', dimensions: product.dimensions || '', coverImage: product.coverImage || '', featured: product.featured, active: product.active, version: product.version ?? null });
+    setForm({ name: product.name, nameEn: product.nameEn || '', price: String(product.price), stock: String(product.stock), category: product.category || '', description: product.description || '', descriptionEn: product.descriptionEn || '', material: product.material || '', dimensions: product.dimensions || '', coverImage: product.coverImage || '', images: product.images ?? [], productOptions: product.productOptions ?? EMPTY_PRODUCT_OPTIONS, featured: product.featured, active: product.active, version: product.version ?? null });
     setShowForm(true);
   };
 
+  const formBusy = uploading || uploadingGallery || createMutation.isPending;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (formBusy) return;
     const { version, ...fields } = form;
     createMutation.mutate({ ...fields, price: Number(fields.price), stock: Number(fields.stock), ...(editId ? { expectedVersion: version } : {}) });
   };
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (!file || formBusy) return;
     setUploading(true);
     try {
       const res = await uploadApi.uploadImage(file);
@@ -133,6 +149,29 @@ export default function AdminProductsPage() {
     }
   };
 
+  const handleGalleryUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (!files.length || formBusy) return;
+    setGalleryError('');
+    if (files.length + form.images.length > 50) {
+      setGalleryError(t('imageLimit'));
+      return;
+    }
+    setUploadingGallery(true);
+    try {
+      for (const file of files) {
+        const response = await uploadApi.uploadImage(file);
+        const url = response.data.data;
+        setForm(previous => ({ ...previous, images: [...previous.images, url] }));
+      }
+    } catch (error) {
+      setGalleryError(getApiErrorMessage(error, t('uploadFailed')));
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
   const handleExport = () => {
     const exportData = products.map((p) => ({
       id: p.id,
@@ -146,6 +185,8 @@ export default function AdminProductsPage() {
       material: p.material,
       dimensions: p.dimensions,
       coverImage: p.coverImage,
+      images: p.images,
+      productOptions: p.productOptions,
       featured: p.featured,
       active: p.active,
       createdAt: p.createdAt,
@@ -195,6 +236,8 @@ export default function AdminProductsPage() {
                 material: product.material,
                 dimensions: product.dimensions,
                 coverImage: product.coverImage,
+                images: product.images,
+                productOptions: product.productOptions,
                 featured: product.featured,
                 active: product.active,
               });
@@ -236,7 +279,7 @@ export default function AdminProductsPage() {
               导入产品
             </button>
             <button
-                onClick={() => { setShowForm(true); setEditId(null); setForm(defaultForm); }}
+                onClick={() => { createMutation.reset(); setGalleryError(''); setShowForm(true); setEditId(null); setForm(defaultForm); }}
                 className="flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
             >
               <Plus className="h-4 w-4" /> 添加产品
@@ -315,10 +358,10 @@ export default function AdminProductsPage() {
         <AnimatePresence>
           {showForm && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="w-full max-w-2xl overflow-auto rounded-3xl bg-white p-8 shadow-2xl dark:bg-zinc-900" style={{ maxHeight: '90vh' }}>
+                <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="w-full max-w-2xl overflow-auto rounded-3xl bg-white p-4 sm:p-8 shadow-2xl dark:bg-zinc-900" style={{ maxHeight: '90vh' }}>
                   <div className="mb-6 flex items-center justify-between">
                     <h2 className="text-xl font-bold text-zinc-900 dark:text-white">{editId ? '编辑产品' : '添加产品'}</h2>
-                    <button aria-label="关闭产品表单" onClick={() => setShowForm(false)}><X className="h-5 w-5 text-zinc-500" /></button>
+                    <button aria-label="关闭产品表单" disabled={formBusy} onClick={() => setShowForm(false)}><X className="h-5 w-5 text-zinc-500" /></button>
                   </div>
                   {editId !== null && (
                     <div className="mb-6 flex items-center gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800">
@@ -340,7 +383,7 @@ export default function AdminProductsPage() {
                     ].map(f => (
                         <div key={f.key} className={f.key === 'name' || f.key === 'nameEn' ? 'col-span-1' : 'col-span-1'}>
                           <label htmlFor={`product-${f.key}`} className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">{f.label}</label>
-                          <input id={`product-${f.key}`} type={f.type || 'text'} required={f.required} value={form[f.key as keyof ProductForm] as string}
+                          <input id={`product-${f.key}`} type={f.type || 'text'} step={f.key === 'price' ? '0.01' : undefined} required={f.required} value={form[f.key as keyof ProductForm] as string}
                                  onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
                                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm focus:border-violet-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                         </div>
@@ -418,7 +461,7 @@ export default function AdminProductsPage() {
                         </div>
                         <label className="flex w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 sm:w-auto">
                           <Upload className="h-4 w-4" /> {uploading ? '上传中...' : '上传'}
-                          <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+                          <input type="file" accept="image/*" disabled={formBusy} onChange={handleCoverUpload} className="hidden" />
                         </label>
                         <button
                           type="button"
@@ -433,6 +476,29 @@ export default function AdminProductsPage() {
                         <input aria-label="封面图片链接" value={form.coverImage} onChange={e => setForm(f => ({ ...f, coverImage: e.target.value }))} placeholder="图片 URL" className="mt-2 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 focus:border-violet-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                       </details>
                     </div>
+                    <section className="col-span-2 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+                      <h3 className="font-semibold text-zinc-900 dark:text-white">{t('gallery')}</h3>
+                      {form.images.length > 0 && (
+                        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                          {form.images.map((url, index) => (
+                            <li key={`${url}-${index}`} className="relative">
+                              <img src={galleryImageUrl(url)} alt={t('image', { number: index + 1 })} className="aspect-square w-full rounded-lg bg-zinc-100 object-cover dark:bg-zinc-800" />
+                              <button type="button" disabled={formBusy} aria-label={t('removeImage', { number: index + 1 })} onClick={() =>
+                                setForm(previous => ({ ...previous, images: previous.images.filter((_, position) => position !== index) }))
+                              } className="absolute right-1 top-1 rounded-full bg-black/70 p-2 text-white hover:bg-black"><X className="h-4 w-4" /></button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 px-3 text-sm focus-within:ring-2 focus-within:ring-violet-500 dark:border-zinc-700">
+                        <Upload className="h-4 w-4" /> {t(uploadingGallery ? 'uploadingImages' : 'uploadImages')}
+                        <input type="file" accept="image/*" multiple disabled={formBusy || form.images.length >= 50} onChange={handleGalleryUpload} className="sr-only" />
+                      </label>
+                      {galleryError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{galleryError}</p>}
+                    </section>
+                    <fieldset className="col-span-2 min-w-0" disabled={formBusy}>
+                      <ProductOptionsEditor value={form.productOptions} onChange={productOptions => setForm(previous => ({ ...previous, productOptions }))} />
+                    </fieldset>
                     <div className="col-span-2 flex items-center gap-6">
                       <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={form.featured} onChange={e => setForm(f => ({ ...f, featured: e.target.checked }))} className="rounded" />
@@ -443,9 +509,10 @@ export default function AdminProductsPage() {
                         <span className="text-zinc-700 dark:text-zinc-300">上架</span>
                       </label>
                     </div>
+                    {createMutation.isError && <p role="alert" className="col-span-2 text-sm text-red-600 dark:text-red-400">{getApiErrorMessage(createMutation.error, t('saveFailed'))}</p>}
                     <div className="col-span-2 flex justify-end gap-3">
-                      <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-zinc-200 px-5 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300">取消</button>
-                      <button type="submit" disabled={createMutation.isPending} className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+                      <button type="button" disabled={formBusy} onClick={() => setShowForm(false)} className="rounded-xl border border-zinc-200 px-5 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300">取消</button>
+                      <button type="submit" disabled={formBusy} className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900">
                         {createMutation.isPending ? '保存中...' : '保存'}
                       </button>
                     </div>

@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,9 @@ public class ProductController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Product>> createProduct(@Valid @RequestBody Product product) {
+        if (product.getProductOptions() == null || !product.getProductOptions().hasValidReferences()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("商品规格或组合限制引用了无效的选项"));
+        }
         product.setId(null);
         product.setDeletedAt(null);
         product.setVersion(null);
@@ -88,12 +92,13 @@ public class ProductController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ResponseEntity<ApiResponse<Product>> updateProduct(@PathVariable Long id, @RequestBody Map<String, Object> updates) {
         // The edit form sends the version it loaded; a mismatch means the row changed meanwhile.
         Object expectedVersion = updates.remove("expectedVersion");
         updates.keySet().retainAll(List.of("name", "nameEn", "description", "descriptionEn", "price", "stock",
-                "category", "coverImage", "images", "material", "dimensions", "featured", "active"));
-        return productRepository.findById(id)
+                "category", "coverImage", "images", "material", "dimensions", "featured", "active", "productOptions"));
+        return productRepository.findByIdForUpdate(id)
                 .filter(p -> p.getDeletedAt() == null)
                 .map(p -> {
                     if (expectedVersion != null && !matchesVersion(p, expectedVersion)) {
@@ -107,6 +112,9 @@ public class ProductController {
                     }
                     if (!validator.validate(candidate).isEmpty()) {
                         return ResponseEntity.badRequest().body(ApiResponse.<Product>error("商品信息不完整或格式不正确"));
+                    }
+                    if (candidate.getProductOptions() == null || !candidate.getProductOptions().hasValidReferences()) {
+                        return ResponseEntity.badRequest().body(ApiResponse.<Product>error("商品规格或组合限制引用了无效的选项"));
                     }
                     candidate.setUpdatedAt(LocalDateTime.now());
                     return ResponseEntity.ok(ApiResponse.success(productRepository.save(candidate)));

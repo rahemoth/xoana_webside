@@ -1,5 +1,7 @@
 'use client';
 
+import { SelectedOptions } from '@/components/products/SelectedOptions';
+
 import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useTranslations, useLocale } from 'next-intl';
@@ -260,11 +262,12 @@ export default function ProfilePage() {
                                 {order.items.map((item) => (
                                     <div
                                         key={item.id}
-                                        className="flex justify-between text-sm text-zinc-500"
+                                        className="mb-2 flex justify-between gap-3 text-sm text-zinc-500"
                                     >
-                          <span>
+                          <div className="min-w-0 break-words">
                             {item.productName} × {item.quantity}
-                          </span>
+                            <SelectedOptions options={item.selectedOptions} />
+                          </div>
                                       <span>{formatPrice(item.totalPrice, locale, order.currency || 'CNY')}</span>
                                     </div>
                                 ))}

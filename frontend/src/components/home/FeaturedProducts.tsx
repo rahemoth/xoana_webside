@@ -3,6 +3,7 @@
 import { galleryImageUrl } from '@/lib/gallery';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { productApi } from '@/lib/api';
-import { useStore } from '@/store';
+import { productQuantityInCart, useStore } from '@/store';
 import { MagicCard } from '@/components/magic';
 import { formatPrice } from '@/lib/utils';
 import type { Product } from '@/types/models';
@@ -26,6 +27,7 @@ export function FeaturedProducts() {
   const t = useTranslations('home.featured');
   const pt = useTranslations('products');
   const locale = useLocale();
+  const router = useRouter();
   const { addToCart } = useStore();
   const [page, setPage] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -57,7 +59,11 @@ export function FeaturedProducts() {
 
   const handleAddToCart = (product: Product) => {
     if (product.stock <= 0) return;
-    const inCart = useStore.getState().cart.find((item) => item.id === product.id)?.quantity ?? 0;
+    if (product.productOptions?.groups.length) {
+      router.push(`/products/${product.id}`);
+      return;
+    }
+    const inCart = productQuantityInCart(useStore.getState().cart, product.id);
     if (inCart + 1 > product.stock) {
       showToast(pt('lowStock', { count: product.stock }), true);
       return;
@@ -176,7 +182,7 @@ export function FeaturedProducts() {
                           className="flex items-center gap-1.5 rounded-full bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-all hover:bg-gold-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-gold-300"
                         >
                           <ShoppingCart className="h-3.5 w-3.5" />
-                          {pt('addToCart')}
+                          {pt(product.productOptions?.groups.length ? 'chooseOptions' : 'addToCart')}
                         </button>
                       </div>
                     </div>

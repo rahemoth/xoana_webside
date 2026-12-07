@@ -88,7 +88,11 @@
     "pagination": {
       "prev": "上一页",
       "next": "下一页"
-    }
+    },
+    "chooseOptions": "选择规格",
+    "completeOptions": "请在每个规格组中选择一项。",
+    "unavailableCombination": "此规格组合暂不可购买，请调整其中一项。",
+    "showImage": "查看第 {number} 张商品图片"
   },
   "articles": {
     "title": "文章",
@@ -111,7 +115,9 @@
     "total": "合计",
     "checkout": "去结算",
     "itemCount": "件商品",
-    "stockLimit": "已达库存上限（{count} 件）"
+    "stockLimit": "已达库存上限（{count} 件）",
+    "decreaseQuantity": "减少数量",
+    "increaseQuantity": "增加数量"
   },
   "checkout": {
     "title": "结算",
@@ -272,5 +278,40 @@
     "invalidOrder": "订单编号无效。",
     "sessionChanged": "登录状态已改变，请重新登录后查看订单。",
     "refunded": "此订单已全额退款，可在个人中心查看。"
+  },
+  "productOptions": {
+    "title": "商品规格",
+    "sharedStock": "所有规格共用商品价格和总库存。",
+    "newGroup": "新规格组",
+    "groupName": "规格组名称（中文）",
+    "groupNameEn": "规格组名称（英文，选填）",
+    "optionName": "选项名称（中文）",
+    "optionNameEn": "选项名称（英文，选填）",
+    "showSwatch": "显示圆形色块",
+    "swatchColor": "色块颜色",
+    "addGroup": "添加规格组",
+    "removeGroup": "删除规格组",
+    "addOption": "添加选项",
+    "removeOption": "删除选项",
+    "rules": "组合限制",
+    "rulesHelp": "全部条件同时满足时，规则生效。删除规格选项时会一并移除引用该选项的规则。",
+    "blockRule": "禁止此组合",
+    "requireRule": "限定必选项",
+    "condition": "当选择",
+    "addCondition": "添加条件",
+    "removeCondition": "删除条件",
+    "requiredOption": "同时必须选择",
+    "addBlockRule": "添加禁止规则",
+    "addRequireRule": "添加必选规则",
+    "removeRule": "删除规则",
+    "gallery": "商品展示图",
+    "image": "第 {number} 张商品图片",
+    "removeImage": "移除第 {number} 张展示图",
+    "uploadImages": "上传展示图",
+    "uploadingImages": "正在上传展示图…",
+    "imageLimit": "最多可以添加 50 张展示图。",
+    "uploadFailed": "有图片上传失败，已上传的图片仍保留在表单中。",
+    "saveFailed": "保存商品失败，请检查表单后重试。",
+    "orderItems": "商品和规格"
   }
 }
