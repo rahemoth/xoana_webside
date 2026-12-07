@@ -3,7 +3,8 @@
 import { galleryImageUrl } from '@/lib/gallery';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useStore } from '@/store';
+import { cartItemKey, productQuantityInCart, useStore } from '@/store';
+import { SelectedOptions } from '@/components/products/SelectedOptions';
 import { useHydrated } from '@/store/useHydrated';
 import Link from 'next/link';
 import { Trash2, Plus, Minus, ShoppingBag } from 'lucide-react';
@@ -39,15 +40,16 @@ export default function CartPage() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <AnimatePresence>
-                {cart.map((item) => (
-                  <motion.div
-                    key={item.id}
+                {cart.map((item) => {
+                  const atStockLimit = item.stock !== undefined && productQuantityInCart(cart, item.id) >= item.stock;
+                  return <motion.div
+                    key={cartItemKey(item)}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -20 }}
-                    className="mb-4 flex items-center gap-4 rounded-2xl border border-zinc-100 p-4 dark:border-zinc-800"
+                    className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-100 p-3 sm:gap-4 sm:p-4 dark:border-zinc-800"
                   >
-                    <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-zinc-100 to-zinc-200 dark:from-zinc-800 dark:to-zinc-900">
+                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-zinc-100 to-zinc-200 sm:h-20 sm:w-20 dark:from-zinc-800 dark:to-zinc-900">
                       {item.image ? (
                         <img src={galleryImageUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
                       ) : (
@@ -56,34 +58,29 @@ export default function CartPage() {
                         </div>
                       )}
                     </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-zinc-900 dark:text-white">{locale === 'en' ? item.nameEn || item.name : item.name}</h3>
+                    <div className="min-w-0 flex-1 basis-[calc(100%-5rem)] sm:basis-auto">
+                      <Link href={`/products/${item.id}`} className="break-words font-semibold text-zinc-900 hover:underline dark:text-white">{locale === 'en' ? item.nameEn || item.name : item.name}</Link>
                       <p className="text-sm text-zinc-500">{formatPrice(item.price, locale)}</p>
-                      {item.stock !== undefined && item.quantity >= item.stock && (
-                        <p className="mt-1 text-xs text-orange-500">{t('stockLimit', { count: item.stock })}</p>
-                      )}
+                      <SelectedOptions options={item.selectedOptions} />
+                      {atStockLimit && <p className="mt-1 text-xs text-orange-600">{t('stockLimit', { count: item.stock ?? 0 })}</p>}
                     </div>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => updateQuantity(item.id, item.quantity - 1)} className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 hover:bg-zinc-100 dark:border-zinc-700">
+                      <button aria-label={t('decreaseQuantity')} onClick={() => updateQuantity(cartItemKey(item), item.quantity - 1)} className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 hover:bg-zinc-100 dark:border-zinc-700">
                         <Minus className="h-3 w-3" />
                       </button>
                       <span className="w-8 text-center text-sm">{item.quantity}</span>
-                      <button
-                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        disabled={item.stock !== undefined && item.quantity >= item.stock}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700"
-                      >
+                      <button aria-label={t('increaseQuantity')} disabled={atStockLimit} onClick={() => updateQuantity(cartItemKey(item), item.quantity + 1)} className="flex h-9 w-9 disabled:opacity-40 items-center justify-center rounded-full border border-zinc-200 hover:bg-zinc-100 dark:border-zinc-700">
                         <Plus className="h-3 w-3" />
                       </button>
                     </div>
-                    <span className="w-20 text-right font-semibold text-zinc-900 dark:text-white">
+                    <span className="ml-auto text-right font-semibold text-zinc-900 dark:text-white">
                       {formatPrice(item.price * item.quantity, locale)}
                     </span>
-                    <button onClick={() => removeFromCart(item.id)} className="text-zinc-400 hover:text-red-500">
+                    <button aria-label={t('remove')} onClick={() => removeFromCart(cartItemKey(item))} className="p-2 text-zinc-400 hover:text-red-500">
                       <Trash2 className="h-4 w-4" />
                     </button>
-                  </motion.div>
-                ))}
+                  </motion.div>;
+                })}
               </AnimatePresence>
             </div>
 
@@ -93,8 +90,11 @@ export default function CartPage() {
                 <h2 className="mb-4 font-semibold text-zinc-900 dark:text-white">{checkoutT('orderSummary')}</h2>
                 <div className="space-y-2 text-sm">
                   {cart.map((item) => (
-                    <div key={item.id} className="flex justify-between text-zinc-500">
-                      <span>{locale === 'en' ? item.nameEn || item.name : item.name} × {item.quantity}</span>
+                    <div key={cartItemKey(item)} className="flex justify-between gap-3 text-zinc-500">
+                      <div className="min-w-0 break-words">
+                        <span>{locale === 'en' ? item.nameEn || item.name : item.name} × {item.quantity}</span>
+                        <SelectedOptions options={item.selectedOptions} />
+                      </div>
                       <span>{formatPrice(item.price * item.quantity, locale)}</span>
                     </div>
                   ))}

@@ -3,13 +3,14 @@
 import { galleryImageUrl } from '@/lib/gallery';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { productApi } from '@/lib/api';
 import Link from 'next/link';
 import { Search, ShoppingCart, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useStore } from '@/store';
+import { productQuantityInCart, useStore } from '@/store';
 import { formatPrice } from '@/lib/utils';
 import { MagicCard } from '@/components/magic';
 import { useLocale } from 'next-intl';
@@ -21,6 +22,7 @@ const CATEGORIES = ['全部', 'deck', 'wheel', 'truck', ];
 export default function ProductsPage() {
     const t = useTranslations('products');
     const locale = useLocale();
+    const router = useRouter();
     const { addToCart } = useStore();
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('全部');
@@ -48,7 +50,11 @@ export default function ProductsPage() {
 
     const handleAddToCart = (product: Product) => {
         if (product.stock <= 0) return;
-        const inCart = useStore.getState().cart.find((item) => item.id === product.id)?.quantity ?? 0;
+        if (product.productOptions?.groups.length) {
+          router.push(`/products/${product.id}`);
+          return;
+        }
+        const inCart = productQuantityInCart(useStore.getState().cart, product.id);
         if (inCart + 1 > product.stock) {
             showToast(t('lowStock', { count: product.stock }), true);
             return;
@@ -186,7 +192,7 @@ export default function ProductsPage() {
                                                 className="flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-all hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
                                             >
                                                 <ShoppingCart className="h-3 w-3" />
-                                                {t('addToCart')}
+                                                {t(product.productOptions?.groups.length ? 'chooseOptions' : 'addToCart')}
                                             </button>
                                         </div>
                                     </div>

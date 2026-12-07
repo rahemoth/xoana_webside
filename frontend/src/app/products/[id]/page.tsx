@@ -5,7 +5,7 @@ import { galleryImageUrl } from '@/lib/gallery';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { productApi } from '@/lib/api';
-import { useStore } from '@/store';
+import { productQuantityInCart, useStore } from '@/store';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart, ArrowLeft, Package, Ruler, Tag, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/utils';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
+import { conflictsWithRules, localizedName, optionChoices, type OptionChoices, type SelectedOption } from '@/lib/product-options';
 import type { Product } from '@/types/models';
 
 export default function ProductDetailPage() {
@@ -24,6 +25,7 @@ export default function ProductDetailPage() {
   const { addToCart } = useStore();
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
+  const [selection, setSelection] = useState<{ productId: number; choices: OptionChoices }>();
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
 
   const id = Number(params.id);
@@ -84,6 +86,19 @@ export default function ProductDetailPage() {
   const available = product.stock > 0;
   const selectedQuantity = Math.max(1, Math.min(quantity, product.stock));
 
+  const groups = product.productOptions?.groups ?? [];
+  const choices = selection?.productId === product.id ? selection.choices : {};
+  const selectedOptions: SelectedOption[] = groups.flatMap(group => {
+    const option = group.options.find(option => option.id === choices[group.id]);
+    return option ? [{
+      groupId: group.id, optionId: option.id, groupName: group.name, groupNameEn: group.nameEn,
+      optionName: option.name, optionNameEn: option.nameEn,
+    }] : [];
+  });
+  const complete = selectedOptions.length === groups.length;
+  const conflicts = conflictsWithRules(product.productOptions?.rules ?? [], optionChoices(selectedOptions));
+  const canPurchase = available && complete && !conflicts;
+
   const showToast = (text: string, error: boolean) => {
     setToast({ text, error });
     setTimeout(() => setToast(null), 3000);
@@ -91,7 +106,8 @@ export default function ProductDetailPage() {
 
   // The cart may already hold some of this product; never let the total exceed stock.
   const addSelectedToCart = (): boolean => {
-    const inCart = useStore.getState().cart.find((item) => item.id === product.id)?.quantity ?? 0;
+    if (!canPurchase) return false;
+    const inCart = productQuantityInCart(useStore.getState().cart, product.id);
     if (inCart + selectedQuantity > product.stock) {
       showToast(t('lowStock', { count: product.stock }), true);
       return false;
@@ -104,6 +120,7 @@ export default function ProductDetailPage() {
       quantity: selectedQuantity,
       image: product.coverImage || product.images?.[0],
       stock: product.stock,
+      selectedOptions,
     });
     return true;
   };
@@ -170,7 +187,10 @@ export default function ProductDetailPage() {
                   <div className="mt-4 grid grid-cols-4 gap-3">
                     {productImages.map((img, i) => (
                         <button
-                            key={i}
+                            key={img}
+                            type="button"
+                            aria-label={t('showImage', { number: i + 1 })}
+                            aria-pressed={img === activeProductImage}
                             onClick={() => setActiveImage(i)}
                             className={`aspect-square overflow-hidden rounded-xl border-2 transition-all ${
                                 i === activeImage ? 'border-violet-500' : 'border-transparent'
@@ -226,6 +246,43 @@ export default function ProductDetailPage() {
                   </div>
               )}
 
+              {groups.length > 0 && (
+                <div className="mt-6 space-y-4">
+                  {groups.map(group => (
+                    <fieldset key={group.id} className="min-w-0">
+                      <legend className="mb-2 break-words font-semibold text-zinc-900 dark:text-white">
+                        {localizedName(locale, group.name, group.nameEn)}
+                      </legend>
+                      <div className="flex flex-wrap gap-2">
+                        {group.options.map(option => (
+                          <label key={option.id} className="relative max-w-full cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`product-option-${group.id}`}
+                              className="peer sr-only"
+                              checked={choices[group.id] === option.id}
+                              onChange={() => setSelection({
+                                productId: product.id,
+                                choices: { ...choices, [group.id]: option.id },
+                              })}
+                            />
+                            <span className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-300 px-3 py-2 text-sm [overflow-wrap:anywhere] peer-checked:border-violet-600 peer-checked:bg-violet-50 peer-focus-visible:outline-2 peer-focus-visible:outline-violet-600 dark:border-zinc-700 dark:peer-checked:border-violet-400 dark:peer-checked:bg-violet-950">
+                              {option.color && /^#[0-9a-f]{6}$/i.test(option.color) && (
+                                <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full border border-black/25 dark:border-white/30" style={{ backgroundColor: option.color }} />
+                              )}
+                              {localizedName(locale, option.name, option.nameEn)}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                  <p aria-live="polite" className={conflicts ? 'text-sm text-red-600 dark:text-red-400' : 'text-sm text-zinc-500'}>
+                    {conflicts ? t('unavailableCombination') : !complete ? t('completeOptions') : null}
+                  </p>
+                </div>
+              )}
+
               {/* Quantity */}
               <div className="mt-6 flex items-center gap-4">
                 <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{t('quantity')}:</span>
@@ -249,9 +306,9 @@ export default function ProductDetailPage() {
               </div>
 
               {/* Actions */}
-              <div className="mt-8 flex gap-4">
+              <div className="mt-8 grid gap-3 sm:grid-cols-2">
                 <button
-                    disabled={!available}
+                    disabled={!canPurchase}
                     onClick={handleAddToCart}
                     className="flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-zinc-900 px-6 py-4 font-semibold text-zinc-900 transition-all hover:bg-zinc-50 disabled:opacity-50 dark:border-white dark:text-white dark:hover:bg-zinc-900"
                 >
@@ -260,7 +317,7 @@ export default function ProductDetailPage() {
                 </button>
 
                 <button
-                    disabled={!available}
+                    disabled={!canPurchase}
                     onClick={handleBuyNow}
                     className="flex flex-1 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-4 font-semibold text-white transition-all hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900"
                 >

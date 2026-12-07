@@ -3,6 +3,7 @@ package com.xoana.model;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -32,6 +33,11 @@ public class OrderItem {
 
     @Column(name = "product_image", length = 500)
     private String productImage;
+
+    @Convert(converter = OrderSelectionsConverter.class)
+    @Column(name = "selected_options", columnDefinition = "TEXT")
+    @Builder.Default
+    private List<ProductOptions.Selection> selectedOptions = List.of();
 
     @Column(nullable = false)
     private Integer quantity;

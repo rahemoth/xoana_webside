@@ -1,6 +1,7 @@
 package com.xoana.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -65,7 +66,15 @@ public class Product {
     @CollectionTable(name = "product_images", joinColumns = @JoinColumn(name = "product_id"))
     @Column(name = "image_url", length = 500)
     @Builder.Default
+    @NotNull
+    @Size(max = 50)
     private List<@NotBlank @Size(max = 500) String> images = new ArrayList<>();
+
+    @Convert(converter = ProductOptionsConverter.class)
+    @Column(name = "product_options", columnDefinition = "MEDIUMTEXT")
+    @Builder.Default
+    @Valid
+    private ProductOptions productOptions = ProductOptions.EMPTY;
 
     @Column(length = 100)
     @Size(max = 100)

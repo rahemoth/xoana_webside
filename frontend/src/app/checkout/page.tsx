@@ -6,7 +6,10 @@ import { useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useStore, type CartItem } from '@/store';
+import { cartItemKey, useStore, type CartItem } from '@/store';
+import { optionChoices } from '@/lib/product-options';
+import { SelectedOptions } from '@/components/products/SelectedOptions';
+import type { Order } from '@/types/models';
 import { useHydrated } from '@/store/useHydrated';
 import { orderApi, settingsApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
@@ -23,22 +26,17 @@ function createCheckoutToken(): string {
   return `checkout-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-// Prices are decided by the server; only the charged unit prices and quantities are taken
-// from the created order so the summary matches the amount that will be paid.
-function mergeServerPrices(created: unknown, fallback: CartItem[]): CartItem[] {
-  const items = (created as { items?: unknown } | null)?.items;
-  if (!Array.isArray(items)) return fallback;
-  return fallback.map((item) => {
-    const match = items.find((raw) => (raw as { product?: { id?: unknown } } | null)?.product?.id === item.id) as
-      | { unitPrice?: unknown; quantity?: unknown }
-      | undefined;
-    const price = Number(match?.unitPrice);
-    const quantity = Number(match?.quantity);
-    if (!match || !Number.isFinite(price) || !Number.isInteger(quantity) || quantity <= 0) {
-      return item;
-    }
-    return { ...item, price, quantity };
+function mergeServerItems(created: Order, fallback: CartItem[]): CartItem[] {
+  const items = created.items?.flatMap(item => {
+    if (!item.product) return [];
+    const line: CartItem = {
+      id: item.product.id, name: item.productName, image: item.productImage,
+      price: Number(item.unitPrice), quantity: item.quantity, selectedOptions: item.selectedOptions,
+    };
+    const previous = fallback.find(entry => cartItemKey(entry) === cartItemKey(line));
+    return [{ ...previous, ...line, image: line.image || previous?.image }];
   });
+  return items?.length ? items : fallback;
 }
 
 export default function CheckoutPage() {
@@ -92,7 +90,7 @@ export default function CheckoutPage() {
     setError('');
     setPriceNotice('');
     try {
-      const orderedItems = summaryItems.map(item => ({ ...item }));
+      let orderedItems = summaryItems.map(item => ({ ...item }));
       let oid = orderId;
       if (!oid) {
         // One token per checkout attempt: a retried submission returns the same order
@@ -101,24 +99,25 @@ export default function CheckoutPage() {
         setCheckoutToken(attemptToken);
         const clientTotal = orderedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
         const orderData = {
-          items: orderedItems.map((item) => ({ productId: item.id, quantity: item.quantity })),
+          items: orderedItems.map(item => ({ productId: item.id, quantity: item.quantity, selectedOptions: optionChoices(item.selectedOptions) })),
           shippingAddress: form.address.trim(),
           contactName: form.name.trim(),
           contactPhone: form.phone.trim(),
           paymentMethod,
           clientToken: attemptToken,
         };
-        const res = await orderApi.create(orderData);
-        const created = res.data?.data as { id?: unknown; totalAmount?: unknown } | undefined;
+        const res = await orderApi.create(orderData, locale);
+        const created = res.data.data;
         const createdId = created?.id;
         if (res.data?.success !== true || typeof createdId !== 'number' || !Number.isSafeInteger(createdId) || createdId <= 0) {
           throw new Error(t('createFailed'));
         }
         oid = createdId;
+        orderedItems = mergeServerItems(created, orderedItems);
         setPendingOrder({
           id: oid,
           userId: user.id,
-          items: mergeServerPrices(created, orderedItems),
+          items: orderedItems,
           totalAmount: Number.isFinite(Number(created?.totalAmount)) ? Number(created?.totalAmount) : undefined,
         });
         setCheckoutToken(null);
@@ -280,12 +279,13 @@ export default function CheckoutPage() {
                 <h2 className="mb-4 font-semibold text-zinc-900 dark:text-white">{t('orderSummary')}</h2>
                 <div className="space-y-3">
                   {summaryItems.map((item) => (
-                      <div key={item.id} className="flex items-center gap-3">
+                      <div key={cartItemKey(item)} className="flex items-center gap-3">
                         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-200 dark:bg-zinc-700">
                           {item.image && <img src={galleryImageUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />}
                         </div>
-                        <div className="flex-1 text-sm">
+                        <div className="min-w-0 flex-1 break-words text-sm">
                           <p className="font-medium text-zinc-900 dark:text-white">{locale === 'en' ? item.nameEn || item.name : item.name}</p>
+                          <SelectedOptions options={item.selectedOptions} />
                           <p className="text-zinc-500">× {item.quantity}</p>
                         </div>
                         <span className="text-sm font-semibold text-zinc-900 dark:text-white">{formatPrice(item.price * item.quantity, locale)}</span>

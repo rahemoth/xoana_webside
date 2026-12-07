@@ -5,6 +5,7 @@ import com.xoana.dto.CreateOrderRequest;
 import com.xoana.model.Order;
 import com.xoana.model.OrderItem;
 import com.xoana.model.Product;
+import com.xoana.model.ProductOptions.Selection;
 import com.xoana.model.User;
 import com.xoana.repository.OrderRepository;
 import com.xoana.repository.ProductRepository;
@@ -31,6 +32,11 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.TreeMap;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -40,21 +46,24 @@ public class OrderController {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final SiteSettingsRepository siteSettingsRepository;
+    private final TransactionTemplate checkoutTransaction;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public OrderController(OrderRepository orderRepository, ProductRepository productRepository,
-                           UserRepository userRepository, SiteSettingsRepository siteSettingsRepository) {
+                           UserRepository userRepository, SiteSettingsRepository siteSettingsRepository,
+                           PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.siteSettingsRepository = siteSettingsRepository;
+        this.checkoutTransaction = new TransactionTemplate(transactionManager);
     }
 
     @PostMapping
     public ResponseEntity<ApiResponse<Order>> createOrder(@Valid @RequestBody CreateOrderRequest request,
-                                                          Authentication auth) {
+                                                          Authentication auth, Locale locale) {
         if (!isCheckoutEnabled()) {
             return ResponseEntity.status(409).body(ApiResponse.error("在线结账暂未开放，请联系商家购买"));
         }
@@ -69,9 +78,30 @@ public class OrderController {
                 return repeatSubmission(existing, user);
             }
         }
+        String submissionToken = clientToken;
+        try {
+            return checkoutTransaction.execute(transaction -> saveOrder(request, user, submissionToken, locale));
+        } catch (DataIntegrityViolationException exception) {
+            // A concurrent retry of the same submission won the unique client_token index.
+            Order existing = clientToken == null ? null : orderRepository.findByClientToken(clientToken).orElse(null);
+            if (existing != null) {
+                return repeatSubmission(existing, user);
+            }
+            throw exception;
+        }
+    }
+
+    private ResponseEntity<ApiResponse<Order>> saveOrder(CreateOrderRequest request, User user, String clientToken, Locale locale) {
+        if (clientToken != null) {
+            Order existing = orderRepository.findByClientToken(clientToken).orElse(null);
+            if (existing != null) return repeatSubmission(existing, user);
+        }
         List<OrderItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-        Map<Long, Long> quantities = new HashMap<>();
+        Map<Long, List<CreateOrderRequest.OrderItemRequest>> byProduct = new TreeMap<>();
+        for (CreateOrderRequest.OrderItemRequest item : request.getItems()) {
+            byProduct.computeIfAbsent(item.getProductId(), id -> new ArrayList<>()).add(item);
+        }
 
         Order order = Order.builder()
                 .orderNo("XO" + UUID.randomUUID().toString().replace("-", ""))
@@ -85,29 +115,43 @@ public class OrderController {
                 .status(Order.OrderStatus.PENDING)
                 .build();
 
-        for (CreateOrderRequest.OrderItemRequest itemReq : request.getItems()) {
-            Product product = productRepository.findById(itemReq.getProductId())
+        // Each product is read once, with a consistent price/stock snapshot and lock order.
+        for (var requested : byProduct.entrySet()) {
+            Product product = productRepository.findByIdForUpdate(requested.getKey())
                     .filter(p -> p.getDeletedAt() == null)
                     .filter(Product::isActive).orElse(null);
             if (product == null) {
                 return ResponseEntity.badRequest().body(ApiResponse.error("商品不存在或已下架"));
             }
-            long quantity = quantities.merge(product.getId(), itemReq.getQuantity().longValue(), Long::sum);
-            if (quantity > product.getStock()) {
+            long totalQuantity = requested.getValue().stream().mapToLong(line -> line.getQuantity()).sum();
+            if (totalQuantity > product.getStock()) {
                 return ResponseEntity.status(409).body(ApiResponse.error("商品库存不足"));
             }
-            BigDecimal itemTotal = product.getPrice().multiply(BigDecimal.valueOf(itemReq.getQuantity()));
-            OrderItem item = OrderItem.builder()
-                    .order(order)
-                    .product(product)
-                    .productName(product.getName())
-                    .productImage(product.getCoverImage())
-                    .quantity(itemReq.getQuantity())
-                    .unitPrice(product.getPrice())
-                    .totalPrice(itemTotal)
-                    .build();
-            items.add(item);
-            total = total.add(itemTotal);
+            Map<List<Selection>, Integer> quantitiesBySelection = new LinkedHashMap<>();
+            for (var line : requested.getValue()) {
+                var selections = product.getProductOptions().select(line.getSelectedOptions());
+                if (selections.isEmpty()) {
+                    String message = "en".equals(locale.getLanguage())
+                            ? "Select an available combination of options for " + product.getName() + " and update your cart."
+                            : "请重新选择“" + product.getName() + "”的可用规格并更新购物车";
+                    return ResponseEntity.badRequest().body(ApiResponse.error(message));
+                }
+                quantitiesBySelection.merge(selections.get(), line.getQuantity(), Integer::sum);
+            }
+            for (var line : quantitiesBySelection.entrySet()) {
+                BigDecimal itemTotal = product.getPrice().multiply(BigDecimal.valueOf(line.getValue()));
+                items.add(OrderItem.builder()
+                        .order(order)
+                        .product(product)
+                        .productName(product.getName())
+                        .productImage(product.getCoverImage())
+                        .selectedOptions(line.getKey())
+                        .quantity(line.getValue())
+                        .unitPrice(product.getPrice())
+                        .totalPrice(itemTotal)
+                        .build());
+                total = total.add(itemTotal);
+            }
             if (total.compareTo(new BigDecimal("99999999.99")) > 0) {
                 return ResponseEntity.badRequest().body(ApiResponse.error("订单金额超出支持范围，请拆分订单"));
             }
@@ -115,16 +159,7 @@ public class OrderController {
 
         order.setItems(items);
         order.setTotalAmount(total);
-        try {
-            return ResponseEntity.ok(ApiResponse.success(orderRepository.save(order)));
-        } catch (DataIntegrityViolationException exception) {
-            // A concurrent retry of the same submission won the unique client_token index.
-            Order existing = clientToken == null ? null : orderRepository.findByClientToken(clientToken).orElse(null);
-            if (existing != null) {
-                return repeatSubmission(existing, user);
-            }
-            throw exception;
-        }
+        return ResponseEntity.ok(ApiResponse.success(orderRepository.save(order)));
     }
 
     private ResponseEntity<ApiResponse<Order>> repeatSubmission(Order existing, User user) {

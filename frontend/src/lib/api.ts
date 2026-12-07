@@ -86,7 +86,8 @@ export const articleApi = {
 };
 
 export const orderApi = {
-  create: (data: unknown) => api.post('/api/orders', data),
+  create: (data: unknown, locale?: string) =>
+    api.post<ApiResponse<Order>>('/api/orders', data, { headers: { 'Accept-Language': locale } }),
   getMyOrders: (params?: { page?: number; size?: number }) => api.get<ApiResponse<Page<Order>>>('/api/orders/my', { params }),
   getAllAdmin: (params?: { page?: number; size?: number }) =>
       api.get<ApiResponse<Page<Order>>>('/api/orders/admin/all', { params }),
